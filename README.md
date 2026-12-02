@@ -318,6 +318,9 @@ based on Jira: https://etherna.atlassian.net/projects/EAUTH.
 
 Detailed reports with stack traces, actual and expected behaviours are welcome.
 
+For a security problem, don't open a public issue: follow the
+[security policy](https://github.com/Etherna/etherna-authentication/security/policy) to report it privately.
+
 ## Questions? Problems?
 
 For questions or problems please write an email to [info@etherna.io](mailto:info@etherna.io).
