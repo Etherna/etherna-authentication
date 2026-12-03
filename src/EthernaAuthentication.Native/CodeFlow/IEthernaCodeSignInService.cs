@@ -13,6 +13,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native.CodeFlow
@@ -26,7 +27,8 @@ namespace Etherna.Authentication.Native.CodeFlow
         /// <summary>
         /// Sign in interactively with the code flow, opening the system browser.
         /// </summary>
+        /// <param name="cancellationToken">Stops waiting for the sign in to complete in the browser</param>
         /// <returns>The signed-in user</returns>
-        Task<ClaimsPrincipal> SignInAsync();
+        Task<ClaimsPrincipal> SignInAsync(CancellationToken cancellationToken = default);
     }
 }

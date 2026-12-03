@@ -17,6 +17,7 @@ using Duende.AccessTokenManagement.DPoP;
 using Duende.AccessTokenManagement.OpenIdConnect;
 using Etherna.Authentication.Native.CodeFlow;
 using Etherna.Authentication.Native.PasswordFlow;
+using Etherna.Authentication.Native.Session;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -74,7 +75,13 @@ namespace Etherna.Authentication.Native
 
             // Register cache to keep tokens.
             services.AddHybridCache();
-            services.AddSingleton<IUserTokenStore, LocalUserTokenStore>();
+            services.AddSingleton<LocalUserTokenStore>();
+            services.AddSingleton<IUserTokenStore>(provider => provider.GetRequiredService<LocalUserTokenStore>());
+
+            // Processes sharing a saved session refresh it one at a time. Token management, added below, registers
+            // its own concurrency control only when none is registered yet.
+            services.AddSingleton<IUserTokenRequestConcurrencyControl>(provider =>
+                new SessionRefreshConcurrencyControl(provider.GetRequiredService<LocalUserTokenStore>()));
 
             // Add Etherna OpenID Connect.
             services.AddSingleton<IDiscoveryDocumentService>(new DiscoveryDocumentService(authority));

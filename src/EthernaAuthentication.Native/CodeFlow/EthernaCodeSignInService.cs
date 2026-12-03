@@ -20,6 +20,7 @@ using Microsoft.Extensions.Options;
 using System;
 using System.Net.Http;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native.CodeFlow
@@ -50,11 +51,14 @@ namespace Etherna.Authentication.Native.CodeFlow
         public string AuthenticationSchemeName => signInServiceOptions.AuthenticationSchemeName;
 
         // Methods.
-        public async Task<ClaimsPrincipal> SignInAsync()
+        public async Task<ClaimsPrincipal> SignInAsync(CancellationToken cancellationToken = default)
         {
             // Create a redirect URI using an available port on the loopback address.
             // Requires the OP to allow random ports on 127.0.0.1 - otherwise set a static port.
-            var browser = new SystemBrowser(signInServiceOptions.ReturnUrlPort);
+            var browser = new SystemBrowser(
+                signInServiceOptions.ReturnUrlPort,
+                signInTimeout: signInServiceOptions.SignInTimeout,
+                signInUrlCallback: signInServiceOptions.SignInUrlCallback);
             var redirectUri = $"http://127.0.0.1:{browser.Port}";
 
             var options = new OidcClientOptions
@@ -75,7 +79,7 @@ namespace Etherna.Authentication.Native.CodeFlow
             Environment.SetEnvironmentVariable("QT_LOGGING_RULES", "qt.qpa.*=false"); //QT warnings
 
             // Open browser.
-            var loginResult = await oidcClient.LoginAsync(new LoginRequest()).ConfigureAwait(false);
+            var loginResult = await oidcClient.LoginAsync(new LoginRequest(), cancellationToken).ConfigureAwait(false);
             if (loginResult.IsError)
                 throw new InvalidOperationException($"Error during authentication: {loginResult.Error}");
 
@@ -90,7 +94,8 @@ namespace Etherna.Authentication.Native.CodeFlow
                     Expiration = loginResult.AccessTokenExpiration,
                     RefreshToken = RefreshToken.Parse(loginResult.RefreshToken),
                     Scope = Scope.Parse(options.Scope)
-                }).ConfigureAwait(false);
+                },
+                ct: cancellationToken).ConfigureAwait(false);
 
             return loginResult.User;
         }

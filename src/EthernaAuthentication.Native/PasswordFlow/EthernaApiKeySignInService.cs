@@ -23,6 +23,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native.PasswordFlow
@@ -56,7 +57,7 @@ namespace Etherna.Authentication.Native.PasswordFlow
         public string AuthenticationSchemeName => signInServiceOptions.AuthenticationSchemeName;
 
         // Methods.
-        public async Task<ClaimsPrincipal> SignInAsync(string apiKey)
+        public async Task<ClaimsPrincipal> SignInAsync(string apiKey, CancellationToken cancellationToken = default)
         {
             // Check conditions.
             if (string.IsNullOrWhiteSpace(apiKey))
@@ -69,7 +70,8 @@ namespace Etherna.Authentication.Native.PasswordFlow
 
             // Get oidc config.
             var oidcConfig = await openIdConnectConfigurationService.GetOpenIdConnectConfigurationAsync(
-                Scheme.Parse(signInServiceOptions.AuthenticationSchemeName)).ConfigureAwait(false);
+                Scheme.Parse(signInServiceOptions.AuthenticationSchemeName),
+                cancellationToken).ConfigureAwait(false);
 
             // Perform authentication request.
             using var client = new HttpClient();
@@ -84,7 +86,7 @@ namespace Etherna.Authentication.Native.PasswordFlow
                 Password = splitApiKey[1]
             };
 
-            var tokenResponse = await client.RequestPasswordTokenAsync(request).ConfigureAwait(false);
+            var tokenResponse = await client.RequestPasswordTokenAsync(request, cancellationToken).ConfigureAwait(false);
             if (tokenResponse.IsError)
                 throw new InvalidOperationException($"Error during authentication: {tokenResponse.Error}");
 
@@ -103,7 +105,8 @@ namespace Etherna.Authentication.Native.PasswordFlow
                     Expiration = DateTimeOffset.Now.AddSeconds(tokenResponse.ExpiresIn),
                     RefreshToken = RefreshToken.Parse(tokenResponse.RefreshToken!),
                     Scope = Scope.Parse(tokenResponse.Scope!)
-                }).ConfigureAwait(false);
+                },
+                ct: cancellationToken).ConfigureAwait(false);
 
             return currentUser;
         }

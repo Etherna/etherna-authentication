@@ -12,7 +12,9 @@
 // You should have received a copy of the GNU Lesser General Public License along with EthernaAuthentication.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using System;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native
@@ -42,14 +44,46 @@ namespace Etherna.Authentication.Native
 
         // Methods.
         /// <summary>
-        /// Sign in interactively with the code flow, opening the system browser.
+        /// Save the current session in the file of <see cref="EthernaSignInServiceOptions.SessionFilePath"/>,
+        /// replacing any session saved before, and keep it saved at every token refresh. A session already saved,
+        /// or restored, is left as it is.
         /// </summary>
-        Task SignInAsync();
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <exception cref="InvalidOperationException">No session file is configured, or no user is signed in</exception>
+        Task SaveSessionAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Sign in with an Etherna api key (password flow), without user interaction.
+        /// Sign in interactively with the code flow, opening the system browser. The session stays in memory,
+        /// until <see cref="SaveSessionAsync"/>.
+        /// </summary>
+        /// <param name="cancellationToken">Stops waiting for the sign in to complete in the browser</param>
+        Task SignInAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Sign in with an Etherna api key (password flow), without user interaction. The session stays in
+        /// memory, until <see cref="SaveSessionAsync"/>.
         /// </summary>
         /// <param name="apiKey">The Etherna api key</param>
-        Task SignInAsync(string apiKey);
+        /// <param name="cancellationToken">The cancellation token</param>
+        Task SignInAsync(string apiKey, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Sign out the current user: delete the saved session if it is the current one, clear the current user,
+        /// and revoke the refresh token on the SSO server. The user is signed out on this machine even when the
+        /// revocation fails.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>True if the SSO server revoked the refresh token, false if it couldn't, or there was nothing
+        /// to revoke</returns>
+        Task<bool> SignOutAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Restore the session saved in the file of <see cref="EthernaSignInServiceOptions.SessionFilePath"/>,
+        /// without user interaction. Then the current user and its tokens are those of the saved session, kept
+        /// saved at every token refresh. A session saved for another authority, or another client, is not restored.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>False if there is no session to restore</returns>
+        Task<bool> TryRestoreSessionAsync(CancellationToken cancellationToken = default);
     }
 }
