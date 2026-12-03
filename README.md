@@ -308,8 +308,10 @@ if (await signInService.TryRestoreSessionAsync())
   beside it, named after it with `.lock` appended.
 - A session saved for another authority, or another client, is not restored.
 - When the session is over — its refresh token expired or was revoked, or another process signed it out — the
-  managed `HttpClient`s and `IEthernaOpenIdConnectClient` throw `EthernaSessionEndedException`, an
-  `InvalidOperationException`: sign in again. A session whose refresh is refused is deleted from the file.
+  managed `HttpClient`s throw `EthernaSessionEndedException`, an `InvalidOperationException`: sign in again. A
+  session whose refresh is refused is deleted from the file. `IEthernaOpenIdConnectClient` doesn't throw it: it
+  keeps answering from the claims kept in the session, and having no access token to ask the userinfo endpoint,
+  reads a claim the session lacks as missing.
 - `SignOutAsync` signs out on this machine even when the SSO server can't be reached, and returns whether the
   server revoked the refresh token.
 
