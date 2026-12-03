@@ -18,6 +18,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native
@@ -38,7 +39,7 @@ namespace Etherna.Authentication.Native
             return ethernaSignInService.CurrentUser!.Claims;
         }
 
-        protected override async Task<string> GetUserAccessTokenAsync()
+        protected override async Task<string> GetUserAccessTokenAsync(CancellationToken cancellationToken)
         {
             if (!ethernaSignInService.IsAuthenticated)
                 throw new InvalidOperationException("User is not authenticated");
@@ -49,7 +50,8 @@ namespace Etherna.Authentication.Native
                 new UserTokenRequestParameters
                 {
                     ChallengeScheme = Scheme.Parse(ethernaSignInService.CurrentAuthenticationSchemeName!)
-                }).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
             if (!userToken.Succeeded)
             {
                 EthernaSessionEndedException.ThrowIfSessionEnded(userToken.FailedResult);
@@ -74,11 +76,11 @@ namespace Etherna.Authentication.Native
             }
         }
 
-        protected override async Task<string?> TryGetUserAccessTokenAsync()
+        protected override async Task<string?> TryGetUserAccessTokenAsync(CancellationToken cancellationToken)
         {
             try
             {
-                return await GetUserAccessTokenAsync().ConfigureAwait(false);
+                return await GetUserAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (InvalidOperationException)
             {

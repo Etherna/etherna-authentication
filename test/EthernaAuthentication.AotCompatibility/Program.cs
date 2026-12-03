@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.AotCompatibility
@@ -233,9 +234,9 @@ namespace Etherna.Authentication.AotCompatibility
             : EthernaOpenIdConnectClientBase(new DiscoveryDocumentService(Authority), NullLogger.Instance)
         {
             protected override IEnumerable<Claim> GetCurrentUserClaims() => claims;
-            protected override Task<string> GetUserAccessTokenAsync() => throw new InvalidOperationException();
+            protected override Task<string> GetUserAccessTokenAsync(CancellationToken cancellationToken) => throw new InvalidOperationException();
             protected override IEnumerable<Claim> TryGetCurrentUserClaims() => claims;
-            protected override Task<string?> TryGetUserAccessTokenAsync() => Task.FromResult<string?>(null);
+            protected override Task<string?> TryGetUserAccessTokenAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
         }
     }
 }

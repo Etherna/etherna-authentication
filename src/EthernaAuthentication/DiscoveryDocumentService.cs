@@ -15,6 +15,7 @@
 using Duende.IdentityModel.Client;
 using System;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication
@@ -28,7 +29,7 @@ namespace Etherna.Authentication
         private DiscoveryDocumentResponse? discoveryDoc;
 
         // Method.
-        public async Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync()
+        public async Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync(CancellationToken cancellationToken = default)
         {
             if (discoveryDoc is null)
             {
@@ -39,7 +40,7 @@ namespace Etherna.Authentication
                     Policy = new DiscoveryPolicy { RequireHttps = requireHttpsMetadata }
                 };
 
-                var discoveryDoc = await httpClient.GetDiscoveryDocumentAsync(discoveryRequest).ConfigureAwait(false);
+                var discoveryDoc = await httpClient.GetDiscoveryDocumentAsync(discoveryRequest, cancellationToken).ConfigureAwait(false);
                 if (discoveryDoc.IsError)
                     throw discoveryDoc.Exception ?? new InvalidOperationException();
 

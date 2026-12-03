@@ -47,12 +47,14 @@ namespace Etherna.Authentication
 
         private sealed class RecordingDiscoveryDocumentService : IDiscoveryDocumentService
         {
+            public CancellationToken ReceivedCancellationToken { get; private set; }
             public bool UserinfoFallbackEntered { get; private set; }
 
             // The discovery document is the first step of the userinfo fallback: record the
             // attempt and interrupt the test there, before any network call could happen.
-            public Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync()
+            public Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync(CancellationToken cancellationToken = default)
             {
+                ReceivedCancellationToken = cancellationToken;
                 UserinfoFallbackEntered = true;
                 throw new UserinfoFallbackEnteredException();
             }
@@ -72,7 +74,7 @@ namespace Etherna.Authentication
             Uri userinfoEndpoint)
             : IDiscoveryDocumentService
         {
-            public async Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync()
+            public async Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync(CancellationToken cancellationToken = default)
             {
                 using var httpResponse = new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -100,14 +102,24 @@ namespace Etherna.Authentication
             // The signed in user can change during the life of a client, with its token and principal.
             public string AccessToken { get; set; } = "testAccessToken";
             public IEnumerable<Claim> PrincipalClaims { get; set; } = principalClaims;
+            public CancellationToken ReceivedCancellationToken { get; private set; }
 
             internal override TimeSpan UserInfoFailureRetryDelay => userInfoFailureRetryDelay ?? base.UserInfoFailureRetryDelay;
             internal override TimeSpan UserInfoTimeout => userInfoTimeout ?? base.UserInfoTimeout;
 
             protected override IEnumerable<Claim> GetCurrentUserClaims() => PrincipalClaims;
-            protected override Task<string> GetUserAccessTokenAsync() => Task.FromResult(AccessToken);
+            protected override Task<string> GetUserAccessTokenAsync(CancellationToken cancellationToken)
+            {
+                ReceivedCancellationToken = cancellationToken;
+                return Task.FromResult(AccessToken);
+            }
+
             protected override IEnumerable<Claim> TryGetCurrentUserClaims() => PrincipalClaims;
-            protected override Task<string?> TryGetUserAccessTokenAsync() => Task.FromResult<string?>(AccessToken);
+            protected override Task<string?> TryGetUserAccessTokenAsync(CancellationToken cancellationToken)
+            {
+                ReceivedCancellationToken = cancellationToken;
+                return Task.FromResult<string?>(AccessToken);
+            }
         }
 
         // Loopback userinfo endpoint: the client under test owns its http client, so the
@@ -217,7 +229,7 @@ namespace Etherna.Authentication
                 new Claim(EthernaClaimTypes.ClientId, "testClientId")
             ]);
 
-            await Assert.ThrowsAsync<KeyNotFoundException>(client.GetEtherAddressAsync);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => client.GetEtherAddressAsync());
             Assert.False(discoveryService.UserinfoFallbackEntered);
         }
 
@@ -245,7 +257,7 @@ namespace Etherna.Authentication
                 new Claim(EthernaClaimTypes.ClientId, "testClientId")
             ]);
 
-            await Assert.ThrowsAsync<UserinfoFallbackEnteredException>(client.TryGetEtherAddressAsync);
+            await Assert.ThrowsAsync<UserinfoFallbackEnteredException>(() => client.TryGetEtherAddressAsync());
             Assert.True(discoveryService.UserinfoFallbackEntered);
         }
 
@@ -488,6 +500,58 @@ namespace Etherna.Authentication
 
             Assert.False(await client.IsUserTokenRejectedAsync());
             Assert.False(discoveryService.UserinfoFallbackEntered);
+        }
+
+        [Fact]
+        public async Task HasScopesWithCancellationTokenReadsScopes()
+        {
+            var client = new TestOidcClient(new RecordingDiscoveryDocumentService(),
+            [
+                new Claim(EthernaClaimTypes.ClientId, "testClientId"),
+                new Claim(EthernaClaimTypes.Scope, "userApi.gateway")
+            ]);
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            Assert.True(await client.HasScopesAsync(["userApi.gateway"], cancellationTokenSource.Token));
+            Assert.False(await client.HasScopesAsync(["userApi.credit"], cancellationTokenSource.Token));
+        }
+
+        [Fact]
+        public async Task TryGetClaimCancelledDuringUserinfoRequestThrowsCachingNothing()
+        {
+            // A cancellation of the caller says nothing about the endpoint, unlike its timeout (see EAUTH-46).
+            using var userinfoEndpoint = new UserinfoEndpointStub(UserinfoAnswer.Silent);
+            var client = new TestOidcClient(new StubDiscoveryDocumentService(userinfoEndpoint.Address),
+            [
+                new Claim(EthernaClaimTypes.UserId, "testUserId")
+            ]);
+            using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+            //well before the userinfo timeout, of 15 seconds
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                client.TryGetUsernameAsync(cancellationTokenSource.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+            userinfoEndpoint.Answer = UserinfoAnswer.Success;
+            var username = await client.TryGetUsernameAsync();
+
+            Assert.Equal("usernameOf:testAccessToken", username);
+            Assert.Equal(2, userinfoEndpoint.RequestsCount);
+        }
+
+        [Fact]
+        public async Task TryGetClaimPassesCancellationTokenToUserinfoFallback()
+        {
+            var discoveryService = new RecordingDiscoveryDocumentService();
+            var client = new TestOidcClient(discoveryService,
+            [
+                new Claim(EthernaClaimTypes.UserId, "testUserId")
+            ]);
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            await Assert.ThrowsAsync<UserinfoFallbackEnteredException>(() =>
+                client.TryGetEtherAddressAsync(cancellationTokenSource.Token));
+
+            Assert.Equal(cancellationTokenSource.Token, client.ReceivedCancellationToken);
+            Assert.Equal(cancellationTokenSource.Token, discoveryService.ReceivedCancellationToken);
         }
     }
 }

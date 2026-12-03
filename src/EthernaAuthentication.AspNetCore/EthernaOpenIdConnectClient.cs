@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.AspNetCore
@@ -38,7 +39,7 @@ namespace Etherna.Authentication.AspNetCore
             return httpContext.User.Claims;
         }
 
-        protected override async Task<string> GetUserAccessTokenAsync()
+        protected override async Task<string> GetUserAccessTokenAsync(CancellationToken cancellationToken)
         {
             var httpContext = httpContextAccessor.HttpContext ??
                 throw new InvalidOperationException("HttpContext can't be null");
@@ -51,7 +52,7 @@ namespace Etherna.Authentication.AspNetCore
             var refreshToken = await httpContext.GetTokenAsync("refresh_token").ConfigureAwait(false);
             if (!string.IsNullOrEmpty(refreshToken))
             {
-                var managedToken = await httpContext.GetUserAccessTokenAsync().ConfigureAwait(false);
+                var managedToken = await httpContext.GetUserAccessTokenAsync(ct: cancellationToken).ConfigureAwait(false);
                 if (managedToken.Succeeded && !string.IsNullOrWhiteSpace(managedToken.Token.AccessToken))
                     return managedToken.Token.AccessToken;
             }
@@ -74,11 +75,11 @@ namespace Etherna.Authentication.AspNetCore
             }
         }
 
-        protected override async Task<string?> TryGetUserAccessTokenAsync()
+        protected override async Task<string?> TryGetUserAccessTokenAsync(CancellationToken cancellationToken)
         {
             try
             {
-                return await GetUserAccessTokenAsync().ConfigureAwait(false);
+                return await GetUserAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (InvalidOperationException)
             {
