@@ -16,6 +16,7 @@ using Duende.IdentityModel.OidcClient.Browser;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -172,6 +173,36 @@ namespace Etherna.Authentication.Native.CodeFlow
             finally
             {
                 TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+            }
+        }
+
+        [Fact]
+        public async Task InvokeAsyncLeavesSignalsToProcess()
+        {
+            // A termination signal ends the process while the sign in waits, as it does without a sign in
+            // (see EAUTH-43). SIGTERM, because a non interactive shell can start the tests ignoring SIGINT.
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                return;
+
+            using var process = Process.Start(new ProcessStartInfo("dotnet")
+            {
+                ArgumentList = { typeof(Program).Assembly.Location, Program.WaitSignInCommand },
+                RedirectStandardOutput = true
+            })!;
+            try
+            {
+                Assert.Equal(Program.ReadyLine, await process.StandardOutput.ReadLineAsync().WaitAsync(TestTimeout));
+
+                using (var kill = Process.Start("kill", ["-TERM", process.Id.ToString(CultureInfo.InvariantCulture)]))
+                    await kill.WaitForExitAsync();
+
+                Assert.True(process.WaitForExit(TimeSpan.FromSeconds(10)), "The process ignored SIGTERM.");
+                Assert.Equal(128 + 15, process.ExitCode);
+            }
+            finally
+            {
+                if (!process.HasExited)
+                    process.Kill();
             }
         }
 

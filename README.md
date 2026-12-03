@@ -247,7 +247,9 @@ When the system browser can't be opened — no opener installed, or an opener th
 `xdg-open` does where no browser is available, like a session without a graphical environment — `SignInAsync()`
 fails at once with an `InvalidOperationException` advising to sign in with an api key. Otherwise it waits up to
 5 minutes for the user to complete the sign-in in the browser, and both `SignInAsync` overloads take a
-`CancellationToken` to stop earlier. The wait and the sign-in url are available on `EthernaCodeSignInServiceOptions`:
+`CancellationToken` to stop earlier. The signals of the process stay with the application during the wait: Ctrl+C
+or a `SIGTERM` end it as they would at any other time, unless the application handles them, for example by
+cancelling that token. The wait and the sign-in url are available on `EthernaCodeSignInServiceOptions`:
 
 ```csharp
 services.Configure<EthernaCodeSignInServiceOptions>(options =>

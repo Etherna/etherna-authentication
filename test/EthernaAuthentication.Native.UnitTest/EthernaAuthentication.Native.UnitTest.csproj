@@ -6,6 +6,8 @@
     <RootNamespace>Etherna.Authentication.Native</RootNamespace>
     <IsPackable>false</IsPackable>
     <Nullable>enable</Nullable>
+    <!-- The entry point is Program, started by the tests as a child process, instead of the empty generated one. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
 
   <ItemGroup>

@@ -15,6 +15,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System;
 using System.Threading;
@@ -62,6 +63,9 @@ namespace Etherna.Authentication.Native.CodeFlow
             _url = $"http://127.0.0.1:{port}/{path}";
 
             host = new HostBuilder()
+                // The console lifetime a host registers by default takes SIGINT, SIGQUIT and SIGTERM from the
+                // whole process, to stop the host alone: the application couldn't be stopped while the sign in waits.
+                .ConfigureServices(services => services.AddSingleton<IHostLifetime>(new NullHostLifetime()))
                 .ConfigureWebHost(webHostBuilder =>
                 {
                     webHostBuilder
