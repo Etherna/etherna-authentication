@@ -26,6 +26,7 @@ application type to sign in with an Etherna account and call the Etherna APIs wi
   - [Read the authenticated user's identity](#read-the-authenticated-users-identity)
   - [Service-to-service — client credentials](#service-to-service--client-credentials)
   - [Native app — sign in choosing the flow at runtime](#native-app--sign-in-choosing-the-flow-at-runtime)
+  - [Native app — keep the session across runs](#native-app--keep-the-session-across-runs)
   - [Etherna constants — schemes, scopes and claims](#etherna-constants--schemes-scopes-and-claims)
 - [Supported frameworks](#supported-frameworks)
 - [Building and testing](#building-and-testing)
@@ -47,6 +48,9 @@ application type to sign in with an Etherna account and call the Etherna APIs wi
 - **Sign-in flow chosen at runtime** — a single registration wires both native flows: pick interactive or
   api-key sign-in only when signing in, e.g. after parsing the user's input, without any registration-time
   commitment.
+- **Sessions kept across runs** — opt-in: a native app saves a sign-in in a file, restores it at the next run
+  without interaction, and signs out revoking it on the SSO. Processes sharing the session refresh it one at a
+  time.
 - **Client credentials for services** — authenticate an application with its own identity, without any
   user. No ASP.NET dependency, usable by any kind of .NET application or service.
 - **Automatic token management** — access tokens are acquired, cached and refreshed transparently,
@@ -266,6 +270,46 @@ a browser running here.
 The api key flow authenticates on a client dedicated to api keys on the SSO server, so `clientId` and
 `returnUrlPort` only affect code flow sign-ins. Prefer the interactive code flow whenever scripting is
 not a requirement — the password flow is generally considered less secure.
+
+### Native app — keep the session across runs
+
+A sign-in lives in the memory of the process: without more, a console tool signs in at every run. Configure a
+session file, and save the sign-ins the application wants to keep: the next runs restore them without
+interaction.
+
+```csharp
+services.Configure<EthernaSignInServiceOptions>(options =>
+    options.SessionFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "myapp", "session.json"));
+
+var signInService = serviceProvider.GetRequiredService<IEthernaSignInService>();
+
+// Log in: sign in, and keep the session.
+await signInService.SignInAsync();
+await signInService.SaveSessionAsync();
+
+// Any other run: restore the saved session, or sign in again.
+if (!await signInService.TryRestoreSessionAsync())
+    await signInService.SignInAsync();
+
+// Log out: revoke the session on the SSO server, and delete it here.
+if (await signInService.TryRestoreSessionAsync())
+    await signInService.SignOutAsync();
+```
+
+- The file holds the tokens of the session. It's created readable by its owner only (mode 0600 on Unix, in a
+  directory created with mode 0700), and replaced at once at every write: keep it in a directory of the user.
+- The saved session is written again at every token refresh, and lasts until its refresh token expires or is
+  revoked on the SSO server.
+- A sign-in stays in memory until it's saved: a run signing in with an api key leaves the saved session as it is.
+- The processes of the application can share the session: they refresh it one at a time, taking a lock file kept
+  beside it, named after it with `.lock` appended.
+- A session saved for another authority, or another client, is not restored.
+- When the session is over — its refresh token expired or was revoked, or another process signed it out — the
+  managed `HttpClient`s and `IEthernaOpenIdConnectClient` throw `EthernaSessionEndedException`, an
+  `InvalidOperationException`: sign in again. A session whose refresh is refused is deleted from the file.
+- `SignOutAsync` signs out on this machine even when the SSO server can't be reached, and returns whether the
+  server revoked the refresh token.
 
 ### Etherna constants — schemes, scopes and claims
 
