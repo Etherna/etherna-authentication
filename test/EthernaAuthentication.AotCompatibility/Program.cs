@@ -12,20 +12,22 @@
 // You should have received a copy of the GNU Lesser General Public License along with EthernaAuthentication.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using Etherna.Authentication.AspNetCore;
+using Etherna.Authentication.ClientCredentials;
+using Etherna.Authentication.Native;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Security.Claims;
+using System.Threading;
+using System.Threading.Tasks;
+
 namespace Etherna.Authentication.AotCompatibility
 {
-    using Etherna.Authentication;
-    using Etherna.Authentication.AspNetCore;
-    using Etherna.Authentication.ClientCredentials;
-    using Etherna.Authentication.Native;
-    using Microsoft.AspNetCore.Authentication;
-    using Microsoft.Extensions.DependencyInjection;
-    using Microsoft.Extensions.Logging.Abstractions;
-    using System;
-    using System.Net.Http;
-    using System.Security.Claims;
-    using System.Threading.Tasks;
-
     // Native AOT compatibility probe for the EthernaAuthentication libraries. The actual compatibility
     // gate is the ILC publish (see the .csproj and CI): publishing this app fails on any trim/AOT warning.
     // This entry point additionally proves, at runtime, that the most AOT-sensitive paths work once
@@ -44,7 +46,8 @@ namespace Etherna.Authentication.AotCompatibility
                 await VerifyClaimJsonDeserializationAsync().ConfigureAwait(false) +
                 await VerifyAspNetCoreRegistrationAsync().ConfigureAwait(false) +
                 await VerifyClientCredentialsRegistrationAsync().ConfigureAwait(false) +
-                await VerifyNativeRegistrationAsync().ConfigureAwait(false);
+                await VerifyNativeRegistrationAsync().ConfigureAwait(false) +
+                await VerifyNativeSessionRestoreAsync().ConfigureAwait(false);
 
             Console.WriteLine(failures == 0 ? "AOT smoke test PASSED" : $"AOT smoke test FAILED ({failures})");
             return failures;
@@ -175,15 +178,65 @@ namespace Etherna.Authentication.AotCompatibility
             }
         }
 
+        private static async Task<int> VerifyNativeSessionRestoreAsync()
+        {
+            // The session file goes through a source-generated JSON context: a NotSupportedException here would
+            // mean its metadata was missing.
+            var sessionDirectory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var sessionFilePath = Path.Combine(sessionDirectory.FullName, "session.json");
+                await File.WriteAllTextAsync(
+                    sessionFilePath,
+                    $$"""
+                    {
+                      "accessToken": "probeAccessToken",
+                      "accessTokenType": "Bearer",
+                      "authenticationScheme": "{{EthernaNativeDefaults.ApiKeyAuthenticationScheme}}",
+                      "authenticationType": "probe",
+                      "authority": "{{Authority}}",
+                      "claims": [ { "issuer": "probe", "originalIssuer": "probe", "type": "sub", "value": "probeUser", "valueType": "{{ClaimValueTypes.String}}" } ],
+                      "clientId": "{{EthernaNativeDefaults.ApiKeyClientId}}",
+                      "expiration": "2100-01-01T00:00:00+00:00",
+                      "refreshToken": "probeRefreshToken",
+                      "sessionId": "probeSession",
+                      "version": 1
+                    }
+                    """).ConfigureAwait(false);
+
+                var services = new ServiceCollection();
+                services.AddEthernaOidcClient(Authority, "probeClientId", null, 11420, [], "probeHttpClient");
+                services.Configure<EthernaSignInServiceOptions>(options => options.SessionFilePath = sessionFilePath);
+                await using var provider = services.BuildServiceProvider();
+                var signInService = provider.GetRequiredService<IEthernaSignInService>();
+
+                if (!await signInService.TryRestoreSessionAsync().ConfigureAwait(false) ||
+                    signInService.CurrentUser?.FindFirst("sub")?.Value != "probeUser")
+                    throw new InvalidOperationException("The saved session was not restored.");
+
+                Console.WriteLine("[ok] native: restored a saved session via source-generated context");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[FAIL] native session: {ex.GetType().Name}: {ex.Message}");
+                return 1;
+            }
+            finally
+            {
+                sessionDirectory.Delete(recursive: true);
+            }
+        }
+
         // Test client returning canned user claims, so the probe can drive the claim
         // deserialization paths without a live SSO server.
         private sealed class CannedClaimsClient(params Claim[] claims)
             : EthernaOpenIdConnectClientBase(new DiscoveryDocumentService(Authority), NullLogger.Instance)
         {
-            protected override System.Collections.Generic.IEnumerable<Claim> GetCurrentUserClaims() => claims;
-            protected override Task<string> GetUserAccessTokenAsync() => throw new InvalidOperationException();
-            protected override System.Collections.Generic.IEnumerable<Claim> TryGetCurrentUserClaims() => claims;
-            protected override Task<string?> TryGetUserAccessTokenAsync() => Task.FromResult<string?>(null);
+            protected override IEnumerable<Claim> GetCurrentUserClaims() => claims;
+            protected override Task<string> GetUserAccessTokenAsync(CancellationToken cancellationToken) => throw new InvalidOperationException();
+            protected override IEnumerable<Claim> TryGetCurrentUserClaims() => claims;
+            protected override Task<string?> TryGetUserAccessTokenAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
         }
     }
 }

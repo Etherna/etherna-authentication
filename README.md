@@ -26,6 +26,7 @@ application type to sign in with an Etherna account and call the Etherna APIs wi
   - [Read the authenticated user's identity](#read-the-authenticated-users-identity)
   - [Service-to-service — client credentials](#service-to-service--client-credentials)
   - [Native app — sign in choosing the flow at runtime](#native-app--sign-in-choosing-the-flow-at-runtime)
+  - [Native app — keep the session across runs](#native-app--keep-the-session-across-runs)
   - [Etherna constants — schemes, scopes and claims](#etherna-constants--schemes-scopes-and-claims)
 - [Supported frameworks](#supported-frameworks)
 - [Building and testing](#building-and-testing)
@@ -47,6 +48,9 @@ application type to sign in with an Etherna account and call the Etherna APIs wi
 - **Sign-in flow chosen at runtime** — a single registration wires both native flows: pick interactive or
   api-key sign-in only when signing in, e.g. after parsing the user's input, without any registration-time
   commitment.
+- **Sessions kept across runs** — opt-in: a native app saves a sign-in in a file, restores it at the next run
+  without interaction, and signs out revoking it on the SSO. Processes sharing the session refresh it one at a
+  time.
 - **Client credentials for services** — authenticate an application with its own identity, without any
   user. No ASP.NET dependency, usable by any kind of .NET application or service.
 - **Automatic token management** — access tokens are acquired, cached and refreshed transparently,
@@ -143,6 +147,8 @@ claim counts as missing, and the failure is logged as a warning; when the failur
 `IsUserTokenRejectedAsync` tells when the endpoint
 answered 401, because the access token isn't valid anymore (e.g. the account was deleted after the token
 was issued), so the application can stop early instead of going on with an identity without claims.
+Every method takes an optional `CancellationToken`, which ends the lookup with an `OperationCanceledException`;
+`HasScopesAsync` takes it through its overload with a collection of scopes, `HasScopesAsync([scope], token)`.
 
 ```csharp
 using Etherna.Authentication;
@@ -243,9 +249,71 @@ Console.WriteLine($"Signed in as {await oidcClient.GetUsernameAsync()}");
 var httpClient = serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient("ethernaApi");
 ```
 
+When the system browser can't be opened — no opener installed, or an opener that exits with an error, as
+`xdg-open` does where no browser is available, like a session without a graphical environment — `SignInAsync()`
+fails at once with an `InvalidOperationException` advising to sign in with an api key. Otherwise it waits up to
+5 minutes for the user to complete the sign-in in the browser, and both `SignInAsync` overloads take a
+`CancellationToken` to stop earlier. The signals of the process stay with the application during the wait: Ctrl+C
+or a `SIGTERM` end it as they would at any other time, unless the application handles them, for example by
+cancelling that token. The wait and the sign-in url are available on `EthernaCodeSignInServiceOptions`:
+
+```csharp
+services.Configure<EthernaCodeSignInServiceOptions>(options =>
+{
+    options.SignInTimeout = TimeSpan.FromMinutes(2);
+    // Show the url, to open it by hand when no browser window appears.
+    options.SignInUrlCallback = url => Console.WriteLine($"Sign in at {url}");
+});
+```
+
+The SSO server redirects to the loopback listener on this machine, so the url completes the sign-in only from
+a browser running here.
+
 The api key flow authenticates on a client dedicated to api keys on the SSO server, so `clientId` and
 `returnUrlPort` only affect code flow sign-ins. Prefer the interactive code flow whenever scripting is
 not a requirement — the password flow is generally considered less secure.
+
+### Native app — keep the session across runs
+
+A sign-in lives in the memory of the process: without more, a console tool signs in at every run. Configure a
+session file, and save the sign-ins the application wants to keep: the next runs restore them without
+interaction.
+
+```csharp
+services.Configure<EthernaSignInServiceOptions>(options =>
+    options.SessionFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "myapp", "session.json"));
+
+var signInService = serviceProvider.GetRequiredService<IEthernaSignInService>();
+
+// Log in: sign in, and keep the session.
+await signInService.SignInAsync();
+await signInService.SaveSessionAsync();
+
+// Any other run: restore the saved session, or sign in again.
+if (!await signInService.TryRestoreSessionAsync())
+    await signInService.SignInAsync();
+
+// Log out: revoke the session on the SSO server, and delete it here.
+if (await signInService.TryRestoreSessionAsync())
+    await signInService.SignOutAsync();
+```
+
+- The file holds the tokens of the session. It's created readable by its owner only (mode 0600 on Unix, in a
+  directory created with mode 0700), and replaced at once at every write: keep it in a directory of the user.
+- The saved session is written again at every token refresh, and lasts until its refresh token expires or is
+  revoked on the SSO server.
+- A sign-in stays in memory until it's saved: a run signing in with an api key leaves the saved session as it is.
+- The processes of the application can share the session: they refresh it one at a time, taking a lock file kept
+  beside it, named after it with `.lock` appended.
+- A session saved for another authority, or another client, is not restored.
+- When the session is over — its refresh token expired or was revoked, or another process signed it out — the
+  managed `HttpClient`s throw `EthernaSessionEndedException`, an `InvalidOperationException`: sign in again. A
+  session whose refresh is refused is deleted from the file. `IEthernaOpenIdConnectClient` doesn't throw it: it
+  keeps answering from the claims kept in the session, and having no access token to ask the userinfo endpoint,
+  reads a claim the session lacks as missing.
+- `SignOutAsync` signs out on this machine even when the SSO server can't be reached, and returns whether the
+  server revoked the refresh token.
 
 ### Etherna constants — schemes, scopes and claims
 
@@ -304,7 +372,7 @@ test/
 You can get the latest public releases from the [NuGet.org feed](https://www.nuget.org/profiles/etherna).
 
 If you'd like to work with the latest internal releases, you can use our
-[custom MyGet feed](https://www.myget.org/F/etherna/api/v3/index.json) (NuGet V3).
+[Etherna NuGet feed](https://nuget.etherna.io/v3/index.json) (NuGet V3).
 
 ## Contributing
 
@@ -317,6 +385,9 @@ If you've discovered a bug, or have an idea for a new feature, please report it 
 based on Jira: https://etherna.atlassian.net/projects/EAUTH.
 
 Detailed reports with stack traces, actual and expected behaviours are welcome.
+
+For a security problem, don't open a public issue: follow the
+[security policy](https://github.com/Etherna/etherna-authentication/security/policy) to report it privately.
 
 ## Questions? Problems?
 

@@ -13,12 +13,13 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using Duende.IdentityModel.Client;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication
 {
     public interface IDiscoveryDocumentService
     {
-        Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync();
+        Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync(CancellationToken cancellationToken = default);
     }
 }

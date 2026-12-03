@@ -51,9 +51,14 @@ namespace Etherna.Authentication.Native
                 },
                 ct).ConfigureAwait(false);
 
-            return tokenResult.Succeeded
-                ? TokenResult.Success<AccessTokenRequestHandler.IToken>(tokenResult.Token)
-                : tokenResult.FailedResult;
+            if (!tokenResult.Succeeded)
+            {
+                //thrown to the caller of the http client, which otherwise sends its request without a token
+                EthernaSessionEndedException.ThrowIfSessionEnded(tokenResult.FailedResult);
+                return tokenResult.FailedResult;
+            }
+
+            return TokenResult.Success<AccessTokenRequestHandler.IToken>(tokenResult.Token);
         }
     }
 }

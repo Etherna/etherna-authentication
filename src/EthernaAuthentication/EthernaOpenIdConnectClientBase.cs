@@ -61,124 +61,127 @@ namespace Etherna.Authentication
         internal virtual TimeSpan UserInfoTimeout => TimeSpan.FromSeconds(15);
 
         // Methods.
-        public async Task<string> GetClientIdAsync()
+        public async Task<string> GetClientIdAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await GetClaimAsync(EthernaClaimTypes.ClientId).ConfigureAwait(false)).First();
+            var claim = (await GetClaimAsync(EthernaClaimTypes.ClientId, cancellationToken).ConfigureAwait(false)).First();
             return claim.Value;
         }
 
-        public async Task<string> GetEtherAddressAsync()
+        public async Task<string> GetEtherAddressAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await GetClaimAsync(EthernaClaimTypes.EtherAddress).ConfigureAwait(false)).First();
+            var claim = (await GetClaimAsync(EthernaClaimTypes.EtherAddress, cancellationToken).ConfigureAwait(false)).First();
             return claim.Value;
         }
 
-        public async Task<string[]> GetEtherPrevAddressesAsync()
+        public async Task<string[]> GetEtherPrevAddressesAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await GetClaimAsync(EthernaClaimTypes.EtherPreviousAddresses).ConfigureAwait(false)).First();
+            var claim = (await GetClaimAsync(EthernaClaimTypes.EtherPreviousAddresses, cancellationToken).ConfigureAwait(false)).First();
             return JsonSerializer.Deserialize(claim.Value, ClaimJsonSerializerContext.Default.StringArray) ?? [];
         }
 
-        public async Task<string[]> GetRolesAsync()
+        public async Task<string[]> GetRolesAsync(CancellationToken cancellationToken = default)
         {
-            var claims = await TryGetClaimAsync(EthernaClaimTypes.Role_Dotnet).ConfigureAwait(false);
+            var claims = await TryGetClaimAsync(EthernaClaimTypes.Role_Dotnet, cancellationToken).ConfigureAwait(false);
             if (claims.Length == 0)
-                claims = await GetClaimAsync(EthernaClaimTypes.Role_IdentityModel).ConfigureAwait(false);
+                claims = await GetClaimAsync(EthernaClaimTypes.Role_IdentityModel, cancellationToken).ConfigureAwait(false);
 
             return claims.Select(c => c.Value).ToArray();
         }
 
-        public async Task<string> GetUserIdAsync()
+        public async Task<string> GetUserIdAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await GetClaimAsync(EthernaClaimTypes.UserId).ConfigureAwait(false)).First();
+            var claim = (await GetClaimAsync(EthernaClaimTypes.UserId, cancellationToken).ConfigureAwait(false)).First();
             return claim.Value;
         }
 
-        public async Task<string> GetUsernameAsync()
+        public async Task<string> GetUsernameAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await GetClaimAsync(EthernaClaimTypes.Username).ConfigureAwait(false)).First();
+            var claim = (await GetClaimAsync(EthernaClaimTypes.Username, cancellationToken).ConfigureAwait(false)).First();
             return claim.Value;
         }
 
-        public async Task<bool> HasScopesAsync(params string[] scopes)
+        public Task<bool> HasScopesAsync(params string[] scopes) =>
+            HasScopesAsync(scopes, CancellationToken.None);
+
+        public async Task<bool> HasScopesAsync(IEnumerable<string> scopes, CancellationToken cancellationToken)
         {
-            var claims = await TryGetClaimAsync(EthernaClaimTypes.Scope).ConfigureAwait(false);
+            var claims = await TryGetClaimAsync(EthernaClaimTypes.Scope, cancellationToken).ConfigureAwait(false);
             return new HashSet<string>(claims.Select(c => c.Value)).IsSupersetOf(scopes);
         }
 
-        public async Task<bool> IsUserTokenRejectedAsync()
+        public async Task<bool> IsUserTokenRejectedAsync(CancellationToken cancellationToken = default)
         {
-            var userInfo = await TryGetUserInfoAsync().ConfigureAwait(false);
+            var userInfo = await TryGetUserInfoAsync(cancellationToken).ConfigureAwait(false);
             return userInfo?.IsUserTokenRejected ?? false;
         }
 
-        public async Task<string?> TryGetClientIdAsync()
+        public async Task<string?> TryGetClientIdAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await TryGetClaimAsync(EthernaClaimTypes.ClientId).ConfigureAwait(false)).FirstOrDefault();
+            var claim = (await TryGetClaimAsync(EthernaClaimTypes.ClientId, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
             return claim?.Value;
         }
 
-        public async Task<string?> TryGetEtherAddressAsync()
+        public async Task<string?> TryGetEtherAddressAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await TryGetClaimAsync(EthernaClaimTypes.EtherAddress).ConfigureAwait(false)).FirstOrDefault();
+            var claim = (await TryGetClaimAsync(EthernaClaimTypes.EtherAddress, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
             return claim?.Value;
         }
 
-        public async Task<string[]?> TryGetEtherPrevAddressesAsync()
+        public async Task<string[]?> TryGetEtherPrevAddressesAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await TryGetClaimAsync(EthernaClaimTypes.EtherPreviousAddresses).ConfigureAwait(false)).FirstOrDefault();
+            var claim = (await TryGetClaimAsync(EthernaClaimTypes.EtherPreviousAddresses, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
             return claim is null ? null : JsonSerializer.Deserialize(claim.Value, ClaimJsonSerializerContext.Default.StringArray);
         }
 
-        public async Task<string[]?> TryGetRolesAsync()
+        public async Task<string[]?> TryGetRolesAsync(CancellationToken cancellationToken = default)
         {
-            var claims = await TryGetClaimAsync(EthernaClaimTypes.Role_Dotnet).ConfigureAwait(false);
+            var claims = await TryGetClaimAsync(EthernaClaimTypes.Role_Dotnet, cancellationToken).ConfigureAwait(false);
             if (claims.Length == 0)
-                claims = await TryGetClaimAsync(EthernaClaimTypes.Role_IdentityModel).ConfigureAwait(false);
+                claims = await TryGetClaimAsync(EthernaClaimTypes.Role_IdentityModel, cancellationToken).ConfigureAwait(false);
 
             if (claims.Length == 0)
                 return null;
             return claims.Select(c => c.Value).ToArray();
         }
 
-        public async Task<string?> TryGetUserIdAsync()
+        public async Task<string?> TryGetUserIdAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await TryGetClaimAsync(EthernaClaimTypes.UserId).ConfigureAwait(false)).FirstOrDefault();
+            var claim = (await TryGetClaimAsync(EthernaClaimTypes.UserId, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
             return claim?.Value;
         }
 
-        public async Task<string?> TryGetUsernameAsync()
+        public async Task<string?> TryGetUsernameAsync(CancellationToken cancellationToken = default)
         {
-            var claim = (await TryGetClaimAsync(EthernaClaimTypes.Username).ConfigureAwait(false)).FirstOrDefault();
+            var claim = (await TryGetClaimAsync(EthernaClaimTypes.Username, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
             return claim?.Value;
         }
 
         // Protected methods.
         protected abstract IEnumerable<Claim> GetCurrentUserClaims();
-        protected abstract Task<string> GetUserAccessTokenAsync();
+        protected abstract Task<string> GetUserAccessTokenAsync(CancellationToken cancellationToken);
         protected abstract IEnumerable<Claim> TryGetCurrentUserClaims();
-        protected abstract Task<string?> TryGetUserAccessTokenAsync();
+        protected abstract Task<string?> TryGetUserAccessTokenAsync(CancellationToken cancellationToken);
 
         // Helpers.
-        private async Task<Claim[]> GetClaimAsync(string claimType)
+        private async Task<Claim[]> GetClaimAsync(string claimType, CancellationToken cancellationToken)
         {
-            var claims = await TryGetClaimAsync(claimType).ConfigureAwait(false);
+            var claims = await TryGetClaimAsync(claimType, cancellationToken).ConfigureAwait(false);
             if (claims.Length == 0)
                 throw new KeyNotFoundException($"Claim type {claimType} not found");
             return claims;
         }
 
-        private async Task<Claim[]> TryGetClaimAsync(string claimType)
+        private async Task<Claim[]> TryGetClaimAsync(string claimType, CancellationToken cancellationToken)
         {
             var claims = TryGetCurrentUserClaims().Where(c => c.Type == claimType).ToArray();
             if (claims.Length != 0)
                 return claims;
 
-            var userInfo = await TryGetUserInfoAsync().ConfigureAwait(false);
+            var userInfo = await TryGetUserInfoAsync(cancellationToken).ConfigureAwait(false);
             return userInfo?.Claims.Where(c => c.Type == claimType).ToArray() ?? [];
         }
 
-        private async Task<UserInfoOutcome?> TryGetUserInfoAsync()
+        private async Task<UserInfoOutcome?> TryGetUserInfoAsync(CancellationToken cancellationToken)
         {
             // Machine principals (e.g. from client credentials tokens) have no subject claim, and the
             // userinfo endpoint requires one: all their claims already live in the token, don't search further.
@@ -186,7 +189,7 @@ namespace Etherna.Authentication
             if (!TryGetCurrentUserClaims().Any(c => c.Type is EthernaClaimTypes.UserId or ClaimTypes.NameIdentifier))
                 return null;
 
-            var accessToken = await TryGetUserAccessTokenAsync().ConfigureAwait(false);
+            var accessToken = await TryGetUserAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             if (accessToken is null)
                 return null;
 
@@ -198,7 +201,7 @@ namespace Etherna.Authentication
                 return cachedOutcome;
 
             // Get discovery document.
-            var discoveryDoc = await DiscoveryDocumentService.GetDiscoveryDocumentAsync().ConfigureAwait(false);
+            var discoveryDoc = await DiscoveryDocumentService.GetDiscoveryDocumentAsync(cancellationToken).ConfigureAwait(false);
 
             // Get user info.
             using var userInfoRequest = new UserInfoRequest
@@ -206,15 +209,17 @@ namespace Etherna.Authentication
                 Address = discoveryDoc.UserInfoEndpoint,
                 Token = accessToken
             };
-            using var timeoutSource = new CancellationTokenSource(UserInfoTimeout);
+            using var requestCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            requestCancellationSource.CancelAfter(UserInfoTimeout);
             UserInfoResponse response;
             try
             {
-                response = await userInfoHttpClient.GetUserInfoAsync(userInfoRequest, timeoutSource.Token).ConfigureAwait(false);
+                response = await userInfoHttpClient.GetUserInfoAsync(userInfoRequest, requestCancellationSource.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException e)
+            catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
             {
-                //the timeout is the only failure not answered as an error response
+                // The timeout is the only failure not answered as an error response. A cancellation of the
+                // caller instead ends the lookup, and says nothing about the endpoint: nothing is cached.
                 response = ProtocolResponse.FromException<UserInfoResponse>(e);
             }
 
