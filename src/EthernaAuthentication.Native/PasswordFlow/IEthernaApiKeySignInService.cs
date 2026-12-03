@@ -13,6 +13,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native.PasswordFlow
@@ -27,7 +28,8 @@ namespace Etherna.Authentication.Native.PasswordFlow
         /// Sign in with an Etherna api key (password flow), without user interaction.
         /// </summary>
         /// <param name="apiKey">The Etherna api key</param>
+        /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>The signed-in user</returns>
-        Task<ClaimsPrincipal> SignInAsync(string apiKey);
+        Task<ClaimsPrincipal> SignInAsync(string apiKey, CancellationToken cancellationToken = default);
     }
 }

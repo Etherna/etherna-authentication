@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native.CodeFlow
@@ -28,7 +29,6 @@ namespace Etherna.Authentication.Native.CodeFlow
         private const string DefaultFailureResponse = DefaultReturnPages.Failure;
         private const string DefaultSuccessContentType = "text/html; charset=utf-8";
         private const string DefaultSuccessResponse = DefaultReturnPages.Success;
-        private const int DefaultTimeout = 60 * 5; // 5 mins (in seconds)
 
         // Fields.
         private bool isDisposed;
@@ -98,16 +98,8 @@ namespace Etherna.Authentication.Native.CodeFlow
         public string Url => _url;
 
         // Methods.
-        public Task<string> WaitForCallbackAsync(int timeoutInSeconds = DefaultTimeout)
-        {
-            Task.Run(async () =>
-            {
-                await Task.Delay(timeoutInSeconds * 1000).ConfigureAwait(false);
-                _source.TrySetCanceled();
-            });
-
-            return _source.Task;
-        }
+        public Task<string> WaitForCallbackAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+            _source.Task.WaitAsync(timeout, cancellationToken);
 
         // Helpers.
         private void Configure(IApplicationBuilder app)

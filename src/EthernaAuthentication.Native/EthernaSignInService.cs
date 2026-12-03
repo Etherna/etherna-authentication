@@ -35,15 +35,15 @@ namespace Etherna.Authentication.Native
         public Task<ClaimsPrincipal> GetCurrentUserAsync(CancellationToken ct = new()) =>
             Task.FromResult(CurrentUser ?? new ClaimsPrincipal());
 
-        public async Task SignInAsync()
+        public async Task SignInAsync(CancellationToken cancellationToken = default)
         {
-            CurrentUser = await codeSignInService.SignInAsync().ConfigureAwait(false);
+            CurrentUser = await codeSignInService.SignInAsync(cancellationToken).ConfigureAwait(false);
             CurrentAuthenticationSchemeName = codeSignInService.AuthenticationSchemeName;
         }
 
-        public async Task SignInAsync(string apiKey)
+        public async Task SignInAsync(string apiKey, CancellationToken cancellationToken = default)
         {
-            CurrentUser = await apiKeySignInService.SignInAsync(apiKey).ConfigureAwait(false);
+            CurrentUser = await apiKeySignInService.SignInAsync(apiKey, cancellationToken).ConfigureAwait(false);
             CurrentAuthenticationSchemeName = apiKeySignInService.AuthenticationSchemeName;
         }
     }

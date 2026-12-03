@@ -15,6 +15,7 @@
 using Etherna.Authentication.Native.CodeFlow;
 using Etherna.Authentication.Native.PasswordFlow;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -27,11 +28,13 @@ namespace Etherna.Authentication.Native
         {
             public string AuthenticationSchemeName => EthernaNativeDefaults.ApiKeyAuthenticationScheme;
             public string? ReceivedApiKey { get; private set; }
+            public CancellationToken ReceivedCancellationToken { get; private set; }
             public ClaimsPrincipal User { get; } = BuildUser("apiKeyUser");
 
-            public Task<ClaimsPrincipal> SignInAsync(string apiKey)
+            public Task<ClaimsPrincipal> SignInAsync(string apiKey, CancellationToken cancellationToken = default)
             {
                 ReceivedApiKey = apiKey;
+                ReceivedCancellationToken = cancellationToken;
                 return Task.FromResult(User);
             }
         }
@@ -39,11 +42,13 @@ namespace Etherna.Authentication.Native
         private sealed class FakeCodeSignInService : IEthernaCodeSignInService
         {
             public string AuthenticationSchemeName => EthernaNativeDefaults.CodeAuthenticationScheme;
+            public CancellationToken ReceivedCancellationToken { get; private set; }
             public int SignInCalls { get; private set; }
             public ClaimsPrincipal User { get; } = BuildUser("codeUser");
 
-            public Task<ClaimsPrincipal> SignInAsync()
+            public Task<ClaimsPrincipal> SignInAsync(CancellationToken cancellationToken = default)
             {
+                ReceivedCancellationToken = cancellationToken;
                 SignInCalls++;
                 return Task.FromResult(User);
             }
@@ -89,6 +94,16 @@ namespace Etherna.Authentication.Native
         }
 
         [Fact]
+        public async Task SignInWithApiKeyPassesCancellationToken()
+        {
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            await signInService.SignInAsync("myUser.myKey", cancellationTokenSource.Token);
+
+            Assert.Equal(cancellationTokenSource.Token, apiKeySignInService.ReceivedCancellationToken);
+        }
+
+        [Fact]
         public async Task SignInWithApiKeyUsesPasswordFlow()
         {
             await signInService.SignInAsync("myUser.myKey");
@@ -97,6 +112,16 @@ namespace Etherna.Authentication.Native
             Assert.Equal(EthernaNativeDefaults.ApiKeyAuthenticationScheme, signInService.CurrentAuthenticationSchemeName);
             Assert.Same(apiKeySignInService.User, signInService.CurrentUser);
             Assert.True(signInService.IsAuthenticated);
+        }
+
+        [Fact]
+        public async Task SignInWithoutApiKeyPassesCancellationToken()
+        {
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            await signInService.SignInAsync(cancellationTokenSource.Token);
+
+            Assert.Equal(cancellationTokenSource.Token, codeSignInService.ReceivedCancellationToken);
         }
 
         [Fact]

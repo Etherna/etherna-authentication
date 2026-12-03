@@ -13,6 +13,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication.Native
@@ -44,12 +45,14 @@ namespace Etherna.Authentication.Native
         /// <summary>
         /// Sign in interactively with the code flow, opening the system browser.
         /// </summary>
-        Task SignInAsync();
+        /// <param name="cancellationToken">Stops waiting for the sign in to complete in the browser</param>
+        Task SignInAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Sign in with an Etherna api key (password flow), without user interaction.
         /// </summary>
         /// <param name="apiKey">The Etherna api key</param>
-        Task SignInAsync(string apiKey);
+        /// <param name="cancellationToken">The cancellation token</param>
+        Task SignInAsync(string apiKey, CancellationToken cancellationToken = default);
     }
 }

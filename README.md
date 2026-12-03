@@ -243,6 +243,24 @@ Console.WriteLine($"Signed in as {await oidcClient.GetUsernameAsync()}");
 var httpClient = serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient("ethernaApi");
 ```
 
+When the system browser can't be opened — no opener installed, or an opener that exits with an error, as
+`xdg-open` does where no browser is available, like a session without a graphical environment — `SignInAsync()`
+fails at once with an `InvalidOperationException` advising to sign in with an api key. Otherwise it waits up to
+5 minutes for the user to complete the sign-in in the browser, and both `SignInAsync` overloads take a
+`CancellationToken` to stop earlier. The wait and the sign-in url are available on `EthernaCodeSignInServiceOptions`:
+
+```csharp
+services.Configure<EthernaCodeSignInServiceOptions>(options =>
+{
+    options.SignInTimeout = TimeSpan.FromMinutes(2);
+    // Show the url, to open it by hand when no browser window appears.
+    options.SignInUrlCallback = url => Console.WriteLine($"Sign in at {url}");
+});
+```
+
+The SSO server redirects to the loopback listener on this machine, so the url completes the sign-in only from
+a browser running here.
+
 The api key flow authenticates on a client dedicated to api keys on the SSO server, so `clientId` and
 `returnUrlPort` only affect code flow sign-ins. Prefer the interactive code flow whenever scripting is
 not a requirement — the password flow is generally considered less secure.
