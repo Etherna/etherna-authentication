@@ -51,7 +51,10 @@ namespace Etherna.Authentication.Native
                     ChallengeScheme = Scheme.Parse(ethernaSignInService.CurrentAuthenticationSchemeName!)
                 }).ConfigureAwait(false);
             if (!userToken.Succeeded)
+            {
+                EthernaSessionEndedException.ThrowIfSessionEnded(userToken.FailedResult);
                 throw new InvalidOperationException($"Invalid token with error: {userToken.FailedResult.Error}");
+            }
 
             if (string.IsNullOrWhiteSpace(userToken.Token.AccessToken))
                 throw new InvalidOperationException("Invalid empty access token");

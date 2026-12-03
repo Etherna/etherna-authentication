@@ -14,6 +14,8 @@
 
 using Etherna.Authentication.Native.CodeFlow;
 using Etherna.Authentication.Native.PasswordFlow;
+using Microsoft.Extensions.DependencyInjection;
+using System;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +23,7 @@ using Xunit;
 
 namespace Etherna.Authentication.Native
 {
-    public class EthernaSignInServiceTest
+    public sealed class EthernaSignInServiceTest : IDisposable
     {
         // Fakes.
         private sealed class FakeApiKeySignInService : IEthernaApiKeySignInService
@@ -57,19 +59,28 @@ namespace Etherna.Authentication.Native
         // Fields.
         private readonly FakeApiKeySignInService apiKeySignInService = new();
         private readonly FakeCodeSignInService codeSignInService = new();
-        private readonly EthernaSignInService signInService;
+        private readonly ServiceProvider serviceProvider;
+        private readonly IEthernaSignInService signInService;
 
         // Constructor.
         public EthernaSignInServiceTest()
         {
-            signInService = new EthernaSignInService(apiKeySignInService, codeSignInService);
+            var services = new ServiceCollection();
+            services.AddEthernaOidcClient("https://sso.example.com/", "testClientId", null, 11420, []);
+            services.AddSingleton<IEthernaApiKeySignInService>(apiKeySignInService);
+            services.AddSingleton<IEthernaCodeSignInService>(codeSignInService);
+            serviceProvider = services.BuildServiceProvider();
+            signInService = serviceProvider.GetRequiredService<IEthernaSignInService>();
         }
+
+        // Dispose.
+        public void Dispose() => serviceProvider.Dispose();
 
         // Tests.
         [Fact]
         public async Task GetCurrentUserAsyncFallsBackToEmptyPrincipal()
         {
-            var user = await signInService.GetCurrentUserAsync();
+            var user = await ((EthernaSignInService)signInService).GetCurrentUserAsync();
 
             Assert.NotNull(user);
             Assert.Null(user.Identity);
@@ -80,7 +91,7 @@ namespace Etherna.Authentication.Native
         {
             await signInService.SignInAsync();
 
-            var user = await signInService.GetCurrentUserAsync();
+            var user = await ((EthernaSignInService)signInService).GetCurrentUserAsync();
 
             Assert.Same(codeSignInService.User, user);
         }
