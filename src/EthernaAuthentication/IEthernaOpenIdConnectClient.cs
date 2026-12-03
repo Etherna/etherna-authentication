@@ -12,19 +12,34 @@
 // You should have received a copy of the GNU Lesser General Public License along with EthernaAuthentication.
 // If not, see <https://www.gnu.org/licenses/>.
 
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Etherna.Authentication
 {
+    /// <summary>
+    /// Reads the identity of the current user: from the claims of its principal, and from the userinfo endpoint
+    /// of the SSO server for a claim the principal lacks. Cancelling the token of a method ends the request to
+    /// the endpoint with an <see cref="System.OperationCanceledException"/>.
+    /// </summary>
     public interface IEthernaOpenIdConnectClient
     {
-        Task<string> GetClientIdAsync();
-        Task<string> GetEtherAddressAsync();
-        Task<string[]> GetEtherPrevAddressesAsync();
-        Task<string[]> GetRolesAsync();
-        Task<string> GetUserIdAsync();
-        Task<string> GetUsernameAsync();
+        Task<string> GetClientIdAsync(CancellationToken cancellationToken = default);
+        Task<string> GetEtherAddressAsync(CancellationToken cancellationToken = default);
+        Task<string[]> GetEtherPrevAddressesAsync(CancellationToken cancellationToken = default);
+        Task<string[]> GetRolesAsync(CancellationToken cancellationToken = default);
+        Task<string> GetUserIdAsync(CancellationToken cancellationToken = default);
+        Task<string> GetUsernameAsync(CancellationToken cancellationToken = default);
         Task<bool> HasScopesAsync(params string[] scopes);
+
+        /// <summary>
+        /// Whether the user has all the scopes. The overload taking a cancellation token, which can't follow the
+        /// params array of the other one.
+        /// </summary>
+        /// <param name="scopes">The scopes to look for</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        Task<bool> HasScopesAsync(IEnumerable<string> scopes, CancellationToken cancellationToken);
 
         /// <summary>
         /// Asks the userinfo endpoint whether it still accepts the user access token
@@ -34,13 +49,13 @@ namespace Etherna.Authentication
         /// deleted after the issuance. False in any other case, also when the endpoint can't be asked
         /// (principal without a subject, no access token) or fails in a different way
         /// </returns>
-        Task<bool> IsUserTokenRejectedAsync();
+        Task<bool> IsUserTokenRejectedAsync(CancellationToken cancellationToken = default);
 
-        Task<string?> TryGetClientIdAsync();
-        Task<string?> TryGetEtherAddressAsync();
-        Task<string[]?> TryGetEtherPrevAddressesAsync();
-        Task<string[]?> TryGetRolesAsync();
-        Task<string?> TryGetUserIdAsync();
-        Task<string?> TryGetUsernameAsync();
+        Task<string?> TryGetClientIdAsync(CancellationToken cancellationToken = default);
+        Task<string?> TryGetEtherAddressAsync(CancellationToken cancellationToken = default);
+        Task<string[]?> TryGetEtherPrevAddressesAsync(CancellationToken cancellationToken = default);
+        Task<string[]?> TryGetRolesAsync(CancellationToken cancellationToken = default);
+        Task<string?> TryGetUserIdAsync(CancellationToken cancellationToken = default);
+        Task<string?> TryGetUsernameAsync(CancellationToken cancellationToken = default);
     }
 }

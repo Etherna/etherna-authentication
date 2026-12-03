@@ -147,6 +147,8 @@ claim counts as missing, and the failure is logged as a warning; when the failur
 `IsUserTokenRejectedAsync` tells when the endpoint
 answered 401, because the access token isn't valid anymore (e.g. the account was deleted after the token
 was issued), so the application can stop early instead of going on with an identity without claims.
+Every method takes an optional `CancellationToken`, which ends the lookup with an `OperationCanceledException`;
+`HasScopesAsync` takes it through its overload with a collection of scopes, `HasScopesAsync([scope], token)`.
 
 ```csharp
 using Etherna.Authentication;

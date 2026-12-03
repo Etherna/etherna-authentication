@@ -79,6 +79,15 @@ namespace Etherna.Authentication.Native.CodeFlow
 
         public void Dispose()
         {
+            // With no callback there is no page to deliver: free the port at once, so a sign in cancelled, timed
+            // out or without a browser can start again on it. A callback gets the time to send its page.
+            if (!_source.Task.IsCompleted)
+            {
+                Dispose(true);
+                GC.SuppressFinalize(this);
+                return;
+            }
+
             Task.Run(async () =>
             {
                 await Task.Delay(500).ConfigureAwait(false);

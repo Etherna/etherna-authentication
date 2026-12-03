@@ -37,12 +37,14 @@ namespace Etherna.Authentication.AspNetCore
 
         private sealed class RecordingDiscoveryDocumentService : IDiscoveryDocumentService
         {
+            public CancellationToken ReceivedCancellationToken { get; private set; }
             public bool UserinfoFallbackEntered { get; private set; }
 
             // The discovery document is the first step of the userinfo fallback: record the
             // attempt and interrupt the test there, before any network call could happen.
-            public Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync()
+            public Task<DiscoveryDocumentResponse> GetDiscoveryDocumentAsync(CancellationToken cancellationToken = default)
             {
+                ReceivedCancellationToken = cancellationToken;
                 UserinfoFallbackEntered = true;
                 throw new UserinfoFallbackEnteredException();
             }
@@ -51,6 +53,7 @@ namespace Etherna.Authentication.AspNetCore
         private sealed class RecordingUserTokenManager : IUserTokenManager
         {
             public bool ManagedLookupEntered { get; private set; }
+            public CancellationToken ReceivedCancellationToken { get; private set; }
 
             // The managed lookup outcome is not under test, only whether it gets invoked:
             // record the attempt and interrupt the test there.
@@ -60,6 +63,7 @@ namespace Etherna.Authentication.AspNetCore
                 CancellationToken cancellationToken = default)
             {
                 ManagedLookupEntered = true;
+                ReceivedCancellationToken = cancellationToken;
                 throw new ManagedLookupEnteredException();
             }
 
@@ -142,7 +146,7 @@ namespace Etherna.Authentication.AspNetCore
                 ("access_token", "testAccessToken"),
                 ("refresh_token", "testRefreshToken"));
 
-            await Assert.ThrowsAsync<ManagedLookupEnteredException>(client.TryGetEtherAddressAsync);
+            await Assert.ThrowsAsync<ManagedLookupEnteredException>(() => client.TryGetEtherAddressAsync());
             Assert.True(userTokenManager.ManagedLookupEntered);
         }
 
@@ -154,9 +158,38 @@ namespace Etherna.Authentication.AspNetCore
                 [new Claim(EthernaClaimTypes.UserId, "testUserId")],
                 ("access_token", "testAccessToken"));
 
-            await Assert.ThrowsAsync<UserinfoFallbackEnteredException>(client.TryGetEtherAddressAsync);
+            await Assert.ThrowsAsync<UserinfoFallbackEnteredException>(() => client.TryGetEtherAddressAsync());
             Assert.False(userTokenManager.ManagedLookupEntered);
             Assert.True(discoveryService.UserinfoFallbackEntered);
+        }
+
+        [Fact]
+        public async Task TryGetClaimPassesCancellationTokenToManagedLookup()
+        {
+            var client = CreateClient(
+                [new Claim(EthernaClaimTypes.UserId, "testUserId")],
+                ("access_token", "testAccessToken"),
+                ("refresh_token", "testRefreshToken"));
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            await Assert.ThrowsAsync<ManagedLookupEnteredException>(() =>
+                client.TryGetEtherAddressAsync(cancellationTokenSource.Token));
+
+            Assert.Equal(cancellationTokenSource.Token, userTokenManager.ReceivedCancellationToken);
+        }
+
+        [Fact]
+        public async Task TryGetClaimPassesCancellationTokenToUserinfoFallback()
+        {
+            var client = CreateClient(
+                [new Claim(EthernaClaimTypes.UserId, "testUserId")],
+                ("access_token", "testAccessToken"));
+            using var cancellationTokenSource = new CancellationTokenSource();
+
+            await Assert.ThrowsAsync<UserinfoFallbackEnteredException>(() =>
+                client.TryGetEtherAddressAsync(cancellationTokenSource.Token));
+
+            Assert.Equal(cancellationTokenSource.Token, discoveryService.ReceivedCancellationToken);
         }
     }
 }

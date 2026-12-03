@@ -21,6 +21,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
@@ -39,6 +40,23 @@ namespace Etherna.Authentication.Native.CodeFlow
         private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(30);
 
         // Tests.
+        [Fact]
+        public async Task InvokeAsyncFreesPortWhenCancelled()
+        {
+            // A sign in cancelled can be started again at once, on the same fixed port (see EAUTH-46).
+            var browser = new SystemBrowser(openBrowser: _ => null);
+            using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                browser.InvokeAsync(
+                    new BrowserOptions(StartUrl, $"http://127.0.0.1:{browser.Port}"),
+                    cancellationTokenSource.Token).WaitAsync(TestTimeout));
+
+            //binding the port fails while the listener of the callback still holds it
+            using var listener = new TcpListener(IPAddress.Loopback, browser.Port);
+            listener.Start();
+        }
+
         [Fact]
         public async Task InvokeAsyncInvokesSignInUrlCallbackBeforeOpeningBrowser()
         {
